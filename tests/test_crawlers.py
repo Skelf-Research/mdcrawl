@@ -1,0 +1,45 @@
+from mdcrawl.services import MarkdownService
+from mdcrawl.storage import url_hash
+from mdcrawl.tasks import TASKS, RecursiveCrawler, SitemapCrawler
+
+
+async def test_recursive_crawl_stays_in_scope(site):
+    result = await RecursiveCrawler(f"{site.base}/docs/").crawl()
+    urls = {r["url"] for r in result["results"]}
+    assert urls == {f"{site.base}/docs/", f"{site.base}/docs/a", f"{site.base}/docs/b"}
+    assert all(r["status"] == "success" for r in result["results"])
+    # each page is fetched once even though we need both Markdown and links
+    assert site.hits["/docs/"] == 1
+
+
+async def test_recursive_crawl_backward_links_and_max_pages(site):
+    result = await RecursiveCrawler(
+        f"{site.base}/docs/", allowed_backward_links=True, max_pages=10
+    ).crawl()
+    assert f"{site.base}/" in {r["url"] for r in result["results"]}
+    assert "https://elsewhere.example/" not in {r["url"] for r in result["results"]}
+
+    limited = await RecursiveCrawler(f"{site.base}/", max_pages=2).crawl()
+    assert limited["pages_crawled"] == 2
+
+
+async def test_sitemap_crawl_follows_index_and_caches_pages(site):
+    result = await SitemapCrawler(site.base).crawl()
+    assert result["sitemap_url"] == f"{site.base}/sitemap_index.xml"
+    assert result["sitemaps_processed"] == 2
+    by_url = {r["url"]: r for r in result["results"]}
+    assert by_url[f"{site.base}/docs/a"]["status"] == "success"
+    assert by_url[f"{site.base}/missing"]["status"] == "error"
+    page = await MarkdownService.for_url(site.base).get_by_hash(url_hash(f"{site.base}/docs/a"))
+    assert "Alpha" in page["content"]
+
+
+def test_task_parameter_validation():
+    spec = TASKS["structured_task"]
+    for bad in ({}, {"prompt": "x", "nope": 1}, {"prompt": 3}):
+        try:
+            spec.validate(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {bad}")
+    assert spec.validate({"prompt": "x"}) == {"prompt": "x"}

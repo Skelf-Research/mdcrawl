@@ -1,0 +1,64 @@
+[project]
+name = "mdcrawl"
+version = "0.1.0"
+description = "Self-hosted service that turns web pages into clean Markdown for LLMs, with caching and crawl jobs."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Skelf Research Ltd" }]
+requires-python = ">=3.10"
+keywords = ["markdown", "crawler", "llm", "scraping", "fastapi"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Framework :: FastAPI",
+    "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
+    "Topic :: Text Processing :: Markup :: Markdown",
+]
+dependencies = [
+    "aiohttp>=3.9",
+    "aiosqlite>=0.19",
+    "arq>=0.26",
+    "beautifulsoup4>=4.12",
+    "brotli>=1.1",
+    "fastapi>=0.110",
+    "markdownify>=0.13",
+    "openai>=1.70",
+    "python-dotenv>=1.0",
+    "uvicorn>=0.27",
+]
+
+[project.urls]
+Repository = "https://github.com/Skelf-Research/mdcrawl"
+Issues = "https://github.com/Skelf-Research/mdcrawl/issues"
+
+[project.scripts]
+mdcrawl = "mdcrawl.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27",
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

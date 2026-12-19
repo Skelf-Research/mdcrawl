@@ -1,0 +1,33 @@
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:${MDCRAWL_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MDCRAWL_REDIS_URL: redis://redis:6379/0
+    volumes:
+      - mdcrawl-data:/data
+    depends_on:
+      - redis
+
+  worker:
+    build: .
+    command: ["mdcrawl", "worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MDCRAWL_REDIS_URL: redis://redis:6379/0
+    volumes:
+      - mdcrawl-data:/data
+    depends_on:
+      - redis
+
+  redis:
+    image: redis:7-alpine
+
+volumes:
+  mdcrawl-data:
