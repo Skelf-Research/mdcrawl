@@ -35,5 +35,11 @@ Open an issue with the command or request you ran, what you expected and what
 happened. For security problems, do not open an issue; see
 [SECURITY.md](SECURITY.md).
 
+## Releasing
+
+1. Move the `[Unreleased]` entries in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` heading and set the same version in `pyproject.toml`.
+2. Commit, then tag and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. The Release workflow creates the GitHub Release with that changelog section as its notes. It fails if the section is missing.
+
 By contributing you agree that your contributions are licensed under the MIT
 License.

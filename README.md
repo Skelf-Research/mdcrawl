@@ -1,5 +1,7 @@
 # mdcrawl
 
+[![CI](https://github.com/Skelf-Research/mdcrawl/actions/workflows/ci.yml/badge.svg)](https://github.com/Skelf-Research/mdcrawl/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/Skelf-Research/mdcrawl)](LICENSE)
+
 mdcrawl is a small self-hosted service that turns web pages into clean Markdown
 you can feed to an LLM. You give it a URL; it fetches the page, strips scripts
 and styling, converts the rest to Markdown and caches the result. It can also
