@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `sitemap_crawl` no longer downloads `/sitemap.xml` twice (#21).
+
 ### Added
 
 - FastAPI service that fetches a page, strips scripts and styling, and returns clean Markdown (`md`) or raw HTML (`raw`).

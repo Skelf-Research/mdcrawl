@@ -29,8 +29,9 @@ def isolated_settings(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-async def site():
+async def site(request):
     """A small local website with pages, robots.txt and a nested sitemap."""
+    sitemap_mode = getattr(request, "param", "advertised")
     hits: dict[str, int] = {}
 
     async def page(request: web.Request) -> web.Response:
@@ -40,6 +41,8 @@ async def site():
         return web.Response(text=PAGES[request.path], content_type="text/html")
 
     async def robots(request: web.Request) -> web.Response:
+        if sitemap_mode != "advertised":
+            return web.Response(text="User-agent: *\n")
         return web.Response(text=f"User-agent: *\nSitemap: {base}/sitemap_index.xml\n")
 
     async def sitemap_index(request: web.Request) -> web.Response:
@@ -57,14 +60,24 @@ async def site():
         )
         return web.Response(text=body, content_type="application/xml")
 
+    async def fallback_sitemap(request: web.Request) -> web.Response:
+        hits[request.path] = hits.get(request.path, 0) + 1
+        if sitemap_mode == "index":
+            return await sitemap_index(request)
+        if sitemap_mode == "malformed":
+            return web.Response(text="", content_type="application/xml")
+        return await sitemap_pages(request)
+
     app = web.Application()
     app.router.add_get("/robots.txt", robots)
+    app.router.add_get("/sitemap.xml", fallback_sitemap)
     app.router.add_get("/sitemap_index.xml", sitemap_index)
     app.router.add_get("/sitemap_pages.xml", sitemap_pages)
     app.router.add_get("/{tail:.*}", page)
     server = TestServer(app, host="127.0.0.1")
     await server.start_server()
     base = str(server.make_url("")).rstrip("/")
+    server.param_mode = sitemap_mode
     server.hits = hits
     server.base = base
     yield server
