@@ -113,6 +113,10 @@ async def get_by_hash(service: str, domain: str, page_hash: str) -> dict:
         service_cls = services.get_service(service)
     except KeyError as exc:
         raise HTTPException(status_code=400, detail=str(exc.args[0])) from exc
+    if not services.is_valid_domain(domain):
+        raise HTTPException(status_code=400, detail="Invalid domain")
+    if not services.is_valid_hash(page_hash):
+        raise HTTPException(status_code=400, detail="Invalid page hash (expected 32 hex chars)")
     page = await service_cls(domain).get_by_hash(page_hash)
     if page is None:
         raise HTTPException(status_code=404, detail="Content not found")

@@ -47,6 +47,15 @@ class PageStore:
         await store._init_db()
         return store
 
+    @classmethod
+    def open_existing(cls, store_name: str, config: PageStoreConfig) -> PageStore | None:
+        """Return the store if its file already exists; never creates a file."""
+        store = cls(store_name, config)
+        if not os.path.isfile(store.db_path):
+            return None
+        store._initialized = True
+        return store
+
     async def _init_db(self) -> None:
         if self._initialized:
             return

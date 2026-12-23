@@ -5,12 +5,30 @@ Results are cached per domain and service in SQLite (see ``storage``).
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from urllib.parse import urlparse
 
 from . import fetch
 from .config import get_settings
 from .storage import PageStore, PageStoreConfig, url_hash
+
+# host[:port] as it appears in a URL's netloc (hostname, IPv4 or [IPv6])
+_DOMAIN_RE = re.compile(
+    r"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*"
+    r"|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?$"
+)
+_HASH_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def is_valid_domain(domain: str) -> bool:
+    """True if ``domain`` looks like a URL netloc (host with optional port)."""
+    return len(domain) <= 260 and bool(_DOMAIN_RE.match(domain))
+
+
+def is_valid_hash(page_hash: str) -> bool:
+    """True if ``page_hash`` is an MD5 hex digest."""
+    return bool(_HASH_RE.match(page_hash))
 
 
 class ContentService(ABC):
@@ -25,25 +43,42 @@ class ContentService(ABC):
     def for_url(cls, url: str) -> ContentService:
         return cls(urlparse(fetch.validate_url(url)).netloc)
 
+    def _store_config(self) -> PageStoreConfig:
+        return PageStoreConfig(db_path=get_settings().data_dir)
+
     async def get_store(self) -> PageStore:
+        """Return the store for this domain, creating its file if needed."""
         if self._store is None:
-            config = PageStoreConfig(db_path=get_settings().data_dir)
-            self._store = await PageStore.create(f"{self.domain}_{self.name}", config)
+            self._store = await PageStore.create(f"{self.domain}_{self.name}", self._store_config())
+        return self._store
+
+    def existing_store(self) -> PageStore | None:
+        """Return the store only if it already exists (reads never create files)."""
+        if self._store is None:
+            name = f"{self.domain}_{self.name}"
+            self._store = PageStore.open_existing(name, self._store_config())
         return self._store
 
     async def process_url(self, url: str, refresh: bool = False) -> str:
         """Return the processed content for a URL, using the cache unless refresh is set."""
-        store = await self.get_store()
         if not refresh:
-            cached = await store.get_page(url)
-            if cached is not None:
-                return cached["content"]
+            existing = self.existing_store()
+            if existing is not None:
+                cached = await existing.get_page(url)
+                if cached is not None:
+                    return cached["content"]
         content = await self._produce(url, refresh)
+        # Only create the cache file once there is content to store.
+        store = await self.get_store()
         await store.create_or_update_page(url, content)
         return content
 
     async def get_by_hash(self, page_hash: str) -> dict | None:
-        store = await self.get_store()
+        if not is_valid_domain(self.domain) or not is_valid_hash(page_hash):
+            return None
+        store = self.existing_store()
+        if store is None:
+            return None
         return await store.get_page_by_hash(page_hash)
 
     @abstractmethod
