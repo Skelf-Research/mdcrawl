@@ -34,6 +34,29 @@ async def test_url_md_query_form_and_hash_lookup(client, site):
     assert r.status_code == 404
 
 
+async def test_hash_lookup_does_not_create_store_files(client):
+    data_dir = get_settings().data_dir
+    before = set(os.listdir(data_dir)) if os.path.isdir(data_dir) else set()
+    for domain in ("unknown.example", "another-host.test:8080", "x" * 50):
+        r = await client.get(f"/api/v1/hash/md/{domain}/{'0' * 32}")
+        assert r.status_code == 404
+    after = set(os.listdir(data_dir)) if os.path.isdir(data_dir) else set()
+    assert after == before
+
+
+async def test_hash_lookup_validates_input(client):
+    assert (await client.get(f"/api/v1/hash/md/bad%20domain!/{'0' * 32}")).status_code == 400
+    assert (await client.get(f"/api/v1/hash/md/{'a' * 300}/{'0' * 32}")).status_code == 400
+    assert (await client.get("/api/v1/hash/md/example.com/not-a-hash")).status_code == 400
+
+
+async def test_failed_fetch_does_not_create_store_file(client, site):
+    r = await client.get("/api/v1/url/md", params={"url": f"{site.base}/missing"})
+    assert r.status_code == 502
+    data_dir = get_settings().data_dir
+    assert not os.path.isdir(data_dir) or os.listdir(data_dir) == []
+
+
 async def test_url_path_form(client, site):
     r = await client.get(f"/api/v1/url/raw/{site.base}/docs/b")
     assert r.status_code == 200, r.text

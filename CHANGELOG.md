@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Cache lookups (`/hash/...` and cached reads in `/url/...`) only open cache files that already exist; a file is created only after a page is fetched successfully. `/hash/{service}/{domain}/{hash}` validates the domain and hash and returns 400 for malformed values.
+
 ### Added
 
 - FastAPI service that fetches a page, strips scripts and styling, and returns clean Markdown (`md`) or raw HTML (`raw`).
