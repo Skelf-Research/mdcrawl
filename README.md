@@ -36,6 +36,8 @@ You need Python 3.10+ and [uv](https://docs.astral.sh/uv/).
 git clone https://github.com/Skelf-Research/mdcrawl.git
 cd mdcrawl
 uv run mdcrawl convert https://example.com   # one page to stdout, no server
+uv run mdcrawl convert page.html             # saved HTML, no network
+cat page.html | uv run mdcrawl convert -      # HTML from stdin
 uv run mdcrawl serve                         # API on http://127.0.0.1:8000
 ```
 
