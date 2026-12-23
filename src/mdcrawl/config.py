@@ -15,7 +15,15 @@ DEFAULT_USER_AGENT = f"mdcrawl/{__version__} (+https://github.com/Skelf-Research
 
 def _int(name: str, default: int) -> int:
     value = os.getenv(name)
-    return int(value) if value not in (None, "") else default
+    if value in (None, ""):
+        return default
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a whole number, got {value!r}") from exc
+    if number < 1:
+        raise ValueError(f"{name} must be greater than zero, got {value!r}")
+    return number
 
 
 @dataclass(frozen=True)

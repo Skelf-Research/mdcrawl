@@ -99,7 +99,9 @@ or `not_found`. Results are kept in Redis for `MDCRAWL_TASK_RESULT_TTL` seconds.
 ## Configuration
 
 Settings come from environment variables or a `.env` file in the working
-directory. See [`.env.example`](.env.example).
+directory. See [`.env.example`](.env.example). Numeric runtime settings must be
+positive whole numbers. `serve` and `worker` reject invalid values at startup and
+name the variable to fix.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
