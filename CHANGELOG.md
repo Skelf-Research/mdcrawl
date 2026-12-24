@@ -15,4 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional structured JSON extraction through an OpenAI-compatible model.
 - Optional API-key authentication, Dockerfile and Docker Compose setup.
 
+### Fixed
+
+- Invalid numeric settings are reported by name at startup (#18).
+
 [Unreleased]: https://github.com/Skelf-Research/mdcrawl/commits/main

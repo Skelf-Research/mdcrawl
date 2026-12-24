@@ -26,6 +26,14 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
 
+    if args.command in ("serve", "worker"):
+        from .config import get_settings
+
+        try:
+            get_settings()
+        except ValueError as exc:
+            parser.error(str(exc))
+
     if args.command == "serve":
         import uvicorn
 
