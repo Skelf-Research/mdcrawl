@@ -1,3 +1,5 @@
+import pytest
+
 from mdcrawl.services import MarkdownService
 from mdcrawl.storage import url_hash
 from mdcrawl.tasks import TASKS, RecursiveCrawler, SitemapCrawler
@@ -43,3 +45,20 @@ def test_task_parameter_validation():
             continue
         raise AssertionError(f"accepted {bad}")
     assert spec.validate({"prompt": "x"}) == {"prompt": "x"}
+
+
+@pytest.mark.parametrize("site", ["pages", "index", "malformed"], indirect=True)
+async def test_fallback_sitemap_is_downloaded_once(site):
+    result = await SitemapCrawler(site.base).crawl()
+    assert site.hits["/sitemap.xml"] == 1
+    assert result["sitemap_url"] == f"{site.base}/sitemap.xml"
+    if site.param_mode == "malformed":
+        assert result["pages_processed"] == 0
+        assert result["results"][0]["type"] == "sitemap"
+        assert result["results"][0]["status"] == "error"
+    else:
+        assert result["pages_processed"] == 3
+        assert result["sitemaps_processed"] == (2 if site.param_mode == "index" else 1)
+        by_url = {r["url"]: r for r in result["results"]}
+        assert by_url[f"{site.base}/docs/a"]["status"] == "success"
+        assert by_url[f"{site.base}/missing"]["status"] == "error"

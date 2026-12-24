@@ -48,23 +48,25 @@ class SitemapCrawler:
         self.max_pages = max_pages
         self.semaphore = asyncio.Semaphore(concurrent_requests)
 
-    async def find_sitemap(self) -> str | None:
-        """Look for a sitemap URL in robots.txt, then at /sitemap.xml."""
+    async def find_sitemap(self) -> tuple[str, str | None] | None:
+        """Return a sitemap URL and any body downloaded while discovering it."""
         try:
             robots = await fetch.fetch_text(urljoin(self.start_url, "/robots.txt"))
             for line in robots.splitlines():
                 if line.lower().startswith("sitemap:"):
-                    return line.split(":", 1)[1].strip()
+                    return line.split(":", 1)[1].strip(), None
         except fetch.FetchError:
             pass
         candidate = urljoin(self.start_url, "/sitemap.xml")
         try:
-            await fetch.fetch_text(candidate)
-            return candidate
+            body = await fetch.fetch_text(candidate)
+            return candidate, body
         except fetch.FetchError:
             return None
 
-    async def collect_urls(self, sitemap_url: str) -> tuple[list[str], int, list[dict]]:
+    async def collect_urls(
+        self, sitemap_url: str, prefetched_body: str | None = None
+    ) -> tuple[list[str], int, list[dict]]:
         """Walk a sitemap (and nested sitemap indexes) and return page URLs."""
         pages: list[str] = []
         errors: list[dict] = []
@@ -76,7 +78,10 @@ class SitemapCrawler:
                 continue
             seen_sitemaps.add(current)
             try:
-                root = ET.fromstring(await fetch.fetch_text(current))
+                body = prefetched_body if current == sitemap_url else None
+                if body is None:
+                    body = await fetch.fetch_text(current)
+                root = ET.fromstring(body)
             except (fetch.FetchError, ET.ParseError) as exc:
                 errors.append(
                     {"url": current, "type": "sitemap", "status": "error", "error": str(exc)}
@@ -92,10 +97,11 @@ class SitemapCrawler:
         return pages, len(seen_sitemaps), errors
 
     async def crawl(self, refresh: bool = False) -> dict:
-        sitemap_url = await self.find_sitemap()
-        if sitemap_url is None:
+        sitemap = await self.find_sitemap()
+        if sitemap is None:
             return {"status": "error", "error": "No sitemap found", "start_url": self.start_url}
-        urls, sitemaps_processed, errors = await self.collect_urls(sitemap_url)
+        sitemap_url, prefetched_body = sitemap
+        urls, sitemaps_processed, errors = await self.collect_urls(sitemap_url, prefetched_body)
         md = MarkdownService(self.domain)
 
         async def one(url: str) -> dict:

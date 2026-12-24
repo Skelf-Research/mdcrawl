@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `sitemap_crawl` no longer downloads `/sitemap.xml` twice (#21).
+
 ### Added
 
 - `mdcrawl convert` accepts a local HTML file or `-` for stdin (#19).

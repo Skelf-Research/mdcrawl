@@ -79,7 +79,7 @@ Page responses look like this:
 
 | Task | Parameters | Result |
 | --- | --- | --- |
-| `sitemap_crawl` | `max_pages` (1000), `concurrent_requests` (5), `refresh` | Finds the sitemap via `robots.txt` or `/sitemap.xml`, follows sitemap indexes, converts every page. |
+| `sitemap_crawl` | `max_pages` (1000), `concurrent_requests` (5), `refresh` | Finds the sitemap via `robots.txt` or `/sitemap.xml` (fetched once), follows sitemap indexes, converts every page. |
 | `recursive_crawl` | `max_pages` (100), `concurrent_requests` (5), `allowed_backward_links` (false), `refresh` | Breadth-first crawl of links on the same host. By default only paths under the start URL's path. |
 | `structured_task` | `prompt` (required), `json_schema`, `refresh` | Converts the page to Markdown and asks the model for JSON. Needs `OPENAI_API_KEY`. |
 
