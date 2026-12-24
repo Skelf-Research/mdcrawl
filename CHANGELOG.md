@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `mdcrawl convert` accepts a local HTML file or `-` for stdin (#19).
+
 - FastAPI service that fetches a page, strips scripts and styling, and returns clean Markdown (`md`) or raw HTML (`raw`).
 - SQLite page cache with lookup by URL hash and a `refresh` option.
 - Background site crawls by sitemap or by following links, with an optional Redis-backed worker.
