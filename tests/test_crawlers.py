@@ -62,3 +62,31 @@ async def test_fallback_sitemap_is_downloaded_once(site):
         by_url = {r["url"]: r for r in result["results"]}
         assert by_url[f"{site.base}/docs/a"]["status"] == "success"
         assert by_url[f"{site.base}/missing"]["status"] == "error"
+
+
+def test_recursive_crawler_is_in_scope_respects_path_segments():
+    crawler = RecursiveCrawler("https://ex.com/docs")
+    assert crawler.is_in_scope("https://ex.com/docs")
+    assert crawler.is_in_scope("https://ex.com/docs/")
+    assert crawler.is_in_scope("https://ex.com/docs/a")
+    assert not crawler.is_in_scope("https://ex.com/docs-old/x")
+    assert not crawler.is_in_scope("https://ex.com/documentation")
+    assert not crawler.is_in_scope("https://other.com/docs/a")
+
+    trailing = RecursiveCrawler("https://ex.com/docs/")
+    assert trailing.is_in_scope("https://ex.com/docs/")
+    assert trailing.is_in_scope("https://ex.com/docs/a")
+    assert not trailing.is_in_scope("https://ex.com/docs-old/x")
+
+    index_page = RecursiveCrawler("https://ex.com/docs/index.html")
+    assert index_page.is_in_scope("https://ex.com/docs/guide")
+    assert not index_page.is_in_scope("https://ex.com/docs-old/x")
+
+    version_dir = RecursiveCrawler("https://ex.com/v1.0")
+    assert version_dir.is_in_scope("https://ex.com/v1.0/guide")
+    assert not version_dir.is_in_scope("https://ex.com/v1.0-beta/guide")
+
+    backward = RecursiveCrawler("https://ex.com/docs", allowed_backward_links=True)
+    assert backward.is_in_scope("https://ex.com/docs-old/x")
+    assert backward.is_in_scope("https://ex.com/")
+    assert not backward.is_in_scope("https://other.com/docs")

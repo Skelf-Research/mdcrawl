@@ -135,16 +135,33 @@ class RecursiveCrawler:
         self.start_url = fetch.validate_url(start_url)
         parsed = urlparse(start_url)
         self.domain = parsed.netloc
-        self.base_path = parsed.path or "/"
+        self.base_path = self._scope_base_path(parsed.path or "/")
         self.max_pages = max_pages
         self.allowed_backward_links = allowed_backward_links
         self.semaphore = asyncio.Semaphore(concurrent_requests)
+
+    @staticmethod
+    def _scope_base_path(path: str) -> str:
+        if not path or path == "/":
+            return "/"
+        if path.endswith("/"):
+            return path
+        last = path.rsplit("/", 1)[-1]
+        if re.search(r"\.[A-Za-z][A-Za-z0-9]{0,7}$", last):
+            parent = path.rsplit("/", 1)[0]
+            return f"{parent}/" if parent else "/"
+        return path
 
     def is_in_scope(self, url: str) -> bool:
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or parsed.netloc != self.domain:
             return False
-        return self.allowed_backward_links or (parsed.path or "/").startswith(self.base_path)
+        if self.allowed_backward_links or self.base_path == "/":
+            return True
+        path = parsed.path or "/"
+        if self.base_path.endswith("/"):
+            return path.startswith(self.base_path)
+        return path == self.base_path or path.startswith(f"{self.base_path}/")
 
     def extract_links(self, html: str, base_url: str) -> list[str]:
         links: list[str] = []

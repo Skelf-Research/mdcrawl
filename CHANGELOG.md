@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `recursive_crawl` no longer treats `/docs-old` as being under `/docs` (#15).
 - `sitemap_crawl` no longer downloads `/sitemap.xml` twice (#21).
 
 ### Added
