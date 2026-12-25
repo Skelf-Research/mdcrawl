@@ -1,4 +1,8 @@
+import gzip
+
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 
 from mdcrawl.services import MarkdownService
 from mdcrawl.storage import url_hash
@@ -62,3 +66,77 @@ async def test_fallback_sitemap_is_downloaded_once(site):
         by_url = {r["url"]: r for r in result["results"]}
         assert by_url[f"{site.base}/docs/a"]["status"] == "success"
         assert by_url[f"{site.base}/missing"]["status"] == "error"
+
+
+async def test_sitemap_crawl_reads_gzipped_sitemaps():
+    async def robots(request: web.Request) -> web.Response:
+        return web.Response(text=f"User-agent: *\nSitemap: {base}/sitemap_index.xml.gz\n")
+
+    async def sitemap_index_gz(request: web.Request) -> web.Response:
+        xml = (
+            '<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            f"<sitemap><loc>{base}/sitemap_pages.xml.gz</loc></sitemap></sitemapindex>"
+        )
+        return web.Response(
+            body=gzip.compress(xml.encode("utf-8")), content_type="application/x-gzip"
+        )
+
+    async def sitemap_pages_gz(request: web.Request) -> web.Response:
+        xml = (
+            '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            f"<url><loc>{base}/gz-page</loc></url></urlset>"
+        )
+        return web.Response(
+            body=gzip.compress(xml.encode("utf-8")), content_type="application/octet-stream"
+        )
+
+    async def page(request: web.Request) -> web.Response:
+        return web.Response(text="<html><body><h1>Gzipped OK</h1></body></html>")
+
+    app = web.Application()
+    app.router.add_get("/robots.txt", robots)
+    app.router.add_get("/sitemap_index.xml.gz", sitemap_index_gz)
+    app.router.add_get("/sitemap_pages.xml.gz", sitemap_pages_gz)
+    app.router.add_get("/gz-page", page)
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server()
+    base = str(server.make_url("")).rstrip("/")
+    try:
+        result = await SitemapCrawler(base).crawl()
+        assert result["sitemaps_processed"] == 2
+        assert result["pages_processed"] == 1
+        assert result["results"][0]["url"] == f"{base}/gz-page"
+        assert result["results"][0]["status"] == "success"
+    finally:
+        await server.close()
+
+
+async def test_sitemap_crawl_rejects_gzip_bomb(monkeypatch):
+    monkeypatch.setenv("MDCRAWL_MAX_PAGE_BYTES", "1024")
+    from mdcrawl.config import get_settings
+
+    get_settings.cache_clear()
+
+    async def robots(request: web.Request) -> web.Response:
+        return web.Response(text=f"User-agent: *\nSitemap: {base}/bomb.xml.gz\n")
+
+    async def bomb(request: web.Request) -> web.Response:
+        payload = gzip.compress(b"A" * 50_000)
+        assert len(payload) < 1024
+        return web.Response(body=payload, content_type="application/x-gzip")
+
+    app = web.Application()
+    app.router.add_get("/robots.txt", robots)
+    app.router.add_get("/bomb.xml.gz", bomb)
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server()
+    base = str(server.make_url("")).rstrip("/")
+    try:
+        result = await SitemapCrawler(base).crawl()
+        assert result["pages_processed"] == 0
+        assert len(result["results"]) == 1
+        assert result["results"][0]["type"] == "sitemap"
+        assert result["results"][0]["status"] == "error"
+        assert "larger than" in result["results"][0]["error"]
+    finally:
+        await server.close()

@@ -10,6 +10,7 @@ import asyncio
 import json
 import re
 import xml.etree.ElementTree as ET
+import zlib
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -39,6 +40,24 @@ async def _convert(md: MarkdownService, url: str, refresh: bool) -> dict:
 
 
 # --- Sitemap crawl ---------------------------------------------------------
+
+_GZIP_MAGIC = b"\x1f\x8b"
+
+
+def _decode_sitemap(raw: bytes, encoding: str, url: str, max_bytes: int) -> str:
+    """Decode raw sitemap bytes, decompressing gzip payloads up to max_bytes."""
+    if raw.startswith(_GZIP_MAGIC):
+        decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        try:
+            out = decomp.decompress(raw, max_bytes + 1)
+            if len(out) <= max_bytes and not decomp.unconsumed_tail:
+                out += decomp.flush(max_bytes + 1 - len(out))
+        except zlib.error as exc:
+            raise fetch.FetchError(f"Could not decompress gzipped sitemap {url}: {exc}") from exc
+        if len(out) > max_bytes or decomp.unconsumed_tail:
+            raise fetch.FetchError(f"Decompressed {url} is larger than {max_bytes} bytes")
+        return out.decode("utf-8", errors="replace")
+    return raw.decode(encoding, errors="replace")
 
 
 class SitemapCrawler:
@@ -80,7 +99,8 @@ class SitemapCrawler:
             try:
                 body = prefetched_body if current == sitemap_url else None
                 if body is None:
-                    body = await fetch.fetch_text(current)
+                    raw, encoding = await fetch.fetch_bytes(current)
+                    body = _decode_sitemap(raw, encoding, current, get_settings().max_page_bytes)
                 root = ET.fromstring(body)
             except (fetch.FetchError, ET.ParseError) as exc:
                 errors.append(
