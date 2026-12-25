@@ -45,11 +45,11 @@ async def test_fetch_enforces_size_limit(site, monkeypatch):
 
 async def test_page_store_roundtrip(tmp_path):
     store = await PageStore.create("example.com_md", PageStoreConfig(db_path=str(tmp_path)))
-    await store.create_or_update_page("https://Example.com/A", "hello")
+    await store.create_or_update_page("https://Example.com/a", "hello")
     assert (await store.get_page("https://example.com/a"))["content"] == "hello"
     by_hash = await store.get_page_by_hash(url_hash("https://example.com/a"))
-    assert by_hash["url"] == "https://Example.com/A"
-    await store.create_or_update_page("https://Example.com/A", "changed")
+    assert by_hash["url"] == "https://Example.com/a"
+    await store.create_or_update_page("https://Example.com/a", "changed")
     assert (await store.get_page("https://example.com/a"))["content"] == "changed"
     assert await store.count_pages() == 1
     assert await store.delete_page("https://example.com/a")
@@ -69,3 +69,10 @@ async def test_markdown_service_caches(site):
     assert site.hits["/docs/a"] == 1
     await service.process_url(f"{site.base}/docs/a", refresh=True)
     assert site.hits["/docs/a"] == 2
+
+
+def test_url_hash_normalises_scheme_and_host_only():
+    assert url_hash("https://ex.com/Foo") != url_hash("https://ex.com/foo")
+    assert url_hash("https://ex.com/a?id=Ab") != url_hash("https://ex.com/a?id=ab")
+    assert url_hash("HTTPS://EX.COM/a") == url_hash("https://ex.com/a")
+    assert url_hash("https://ex.com/a#x") == url_hash("https://ex.com/a")
