@@ -82,7 +82,7 @@ async def test_public_hostname_is_allowed():
 
 
 async def test_fetch_markdown_in_process(site):
-    base, _hits = site
+    base = str(site.make_url("")).rstrip("/")
     server = create_server(
         settings=Settings(data_dir=get_settings().data_dir),
         url_validator=allow_all,
