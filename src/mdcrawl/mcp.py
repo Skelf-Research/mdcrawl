@@ -112,8 +112,7 @@ def create_server(
     def require_client() -> Any:
         if client is None:
             raise ValueError(
-                "This tool needs a running mdcrawl server. "
-                "Pass --url or set MDCRAWL_URL."
+                "This tool needs a running mdcrawl server. Pass --url or set MDCRAWL_URL."
             )
         return client
 

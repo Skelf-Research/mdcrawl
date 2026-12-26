@@ -93,9 +93,7 @@ async def test_fetch_markdown_in_process(site):
         assert "# Home" in text_of(result)
         assert "Welcome to the" in text_of(result)
 
-        truncated = await client.call_tool(
-            "fetch_markdown", {"url": base + "/", "max_chars": 20}
-        )
+        truncated = await client.call_tool("fetch_markdown", {"url": base + "/", "max_chars": 20})
         assert len(text_of(truncated)) <= 20
         assert text_of(truncated).endswith("[truncated]")
 
@@ -103,9 +101,7 @@ async def test_fetch_markdown_in_process(site):
 async def test_fetch_markdown_refuses_private_url_by_default():
     server = create_server(settings=Settings(data_dir=get_settings().data_dir))
     async with Client(server) as client:
-        result = await client.call_tool(
-            "fetch_markdown", {"url": "http://127.0.0.1:8000/"}
-        )
+        result = await client.call_tool("fetch_markdown", {"url": "http://127.0.0.1:8000/"})
         assert result.is_error
         assert "non public" in text_of(result)
 
@@ -121,9 +117,7 @@ async def test_tools_are_listed():
 async def test_crawl_requires_a_server():
     server = create_server(settings=Settings(), url_validator=allow_all)
     async with Client(server) as client:
-        result = await client.call_tool(
-            "crawl_site", {"url": "https://example.com/"}
-        )
+        result = await client.call_tool("crawl_site", {"url": "https://example.com/"})
         assert result.is_error
         assert "MDCRAWL_URL" in text_of(result)
 
