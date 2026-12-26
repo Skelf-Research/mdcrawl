@@ -29,8 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     mcp.add_argument(
         "--url",
         default=None,
-        help="mdcrawl server URL for crawls, cached reads and extraction "
-        "(or set MDCRAWL_URL)",
+        help="mdcrawl server URL for crawls, cached reads and extraction (or set MDCRAWL_URL)",
     )
 
     args = parser.parse_args(argv)
@@ -56,8 +55,7 @@ def main(argv: list[str] | None = None) -> int:
             from .mcp import run_mcp
         except ImportError:
             print(
-                "error: MCP support is not installed. "
-                "Install it with: pip install 'mdcrawl[mcp]'",
+                "error: MCP support is not installed. Install it with: pip install 'mdcrawl[mcp]'",
                 file=sys.stderr,
             )
             return 1
