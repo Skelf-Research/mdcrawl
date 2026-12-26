@@ -11,10 +11,10 @@ from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
 from urllib.parse import urlparse
 
-from mcp.server import MCPServer
+from mcp.server import MCPServer, ToolError
 
 from .config import Settings, get_settings
-from .fetch import validate_url
+from .fetch import FetchError, validate_url
 from .services import MarkdownService
 
 UrlValidator = Callable[[str], Awaitable[None]]
@@ -66,7 +66,7 @@ async def ensure_public_url(url: str, resolver: Resolver | None = None) -> None:
 
 def _truncate(text: str, max_chars: int) -> str:
     if max_chars < 1:
-        raise ValueError("max_chars must be at least 1")
+        raise ToolError("max_chars must be at least 1")
     if len(text) <= max_chars:
         return text
     marker = "\n\n[truncated]"
@@ -109,9 +109,15 @@ def create_server(
     validate = url_validator or ensure_public_url
     server = MCPServer("mdcrawl")
 
+    async def checked(url: str) -> None:
+        try:
+            await validate(url)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
     def require_client() -> Any:
         if client is None:
-            raise ValueError(
+            raise ToolError(
                 "This tool needs a running mdcrawl server. Pass --url or set MDCRAWL_URL."
             )
         return client
@@ -119,12 +125,17 @@ def create_server(
     @server.tool()
     async def fetch_markdown(url: str, max_chars: int = 50000) -> str:
         """Fetch one public web page and return its Markdown content."""
-        await validate(url)
-        if client is not None:
-            page = await client.markdown(url)
-        else:
-            service = MarkdownService.for_url(url)
-            page = await service.process_url(url, url_validator=validate)
+        await checked(url)
+        try:
+            if client is not None:
+                page = await client.markdown(url)
+            else:
+                service = MarkdownService.for_url(url)
+                page = await service.process_url(url, url_validator=checked)
+        except ToolError:
+            raise
+        except (FetchError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
         return _truncate(_content(page), max_chars)
 
     @server.tool()
@@ -137,8 +148,8 @@ def create_server(
         read_cached using its hash.
         """
         if strategy not in ("sitemap", "recursive"):
-            raise ValueError("strategy must be sitemap or recursive")
-        await validate(url)
+            raise ToolError("strategy must be sitemap or recursive")
+        await checked(url)
         remote = require_client()
         pages = min(max(1, max_pages), settings.mcp_max_pages)
         task = await remote.run_task(f"{strategy}_crawl", url, {"max_pages": pages})
@@ -158,10 +169,10 @@ def create_server(
         """Read a page already stored by the server, by its hash."""
         remote = require_client()
         if not _HASH_RE.match(hash):
-            raise ValueError("hash must be a 32 character hex digest")
+            raise ToolError("hash must be a 32 character hex digest")
         page = await remote.get_by_hash(hash)
         if page is None:
-            raise ValueError(f"No cached page for hash: {hash}")
+            raise ToolError(f"No cached page for hash: {hash}")
         return _truncate(_content(page), max_chars)
 
     @server.tool()
@@ -169,7 +180,7 @@ def create_server(
         url: str, prompt: str, schema: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """Extract structured data from a public page using a prompt."""
-        await validate(url)
+        await checked(url)
         remote = require_client()
         parameters: dict[str, Any] = {"prompt": prompt}
         if schema is not None:
