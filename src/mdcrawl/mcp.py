@@ -174,8 +174,8 @@ def create_server(
         remote = require_client()
         parameters: dict[str, Any] = {"prompt": prompt}
         if schema is not None:
-            parameters["schema"] = schema
-        task = await remote.run_task("structured_extraction", url, parameters)
+            parameters["json_schema"] = schema
+        task = await remote.run_task("structured_task", url, parameters)
         if isinstance(task, dict) and isinstance(task.get("result"), dict):
             return task["result"]
         return task if isinstance(task, dict) else {"result": task}
