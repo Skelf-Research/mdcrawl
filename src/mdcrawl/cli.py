@@ -1,4 +1,6 @@
-"""Command line interface for mdcrawl."""
+"""Command-line interface: mdcrawl serve | worker | convert | mcp."""
+
+from __future__ import annotations
 
 import argparse
 import asyncio
@@ -12,19 +14,25 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mdcrawl", description=__doc__)
     parser.add_argument("--version", action="version", version=f"mdcrawl {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
-    serve.add_argument("--reload", action="store_true", help="auto reload on code changes")
+    serve.add_argument("--reload", action="store_true", help="auto-reload on code changes")
+
     sub.add_parser("worker", help="run the background task worker (needs Redis)")
+
     convert = sub.add_parser("convert", help="convert a URL, HTML file or stdin to Markdown")
     convert.add_argument("url", help="HTTP(S) URL, local HTML file, or - for stdin")
+
     mcp = sub.add_parser("mcp", help="run the MCP server over stdio")
     mcp.add_argument(
         "--url",
         default=None,
-        help="mdcrawl server URL for crawls, cached reads and extraction (or set MDCRAWL_URL)",
+        help="mdcrawl server URL for crawls, cached reads and extraction "
+        "(or set MDCRAWL_URL)",
     )
+
     args = parser.parse_args(argv)
 
     if args.command in ("serve", "worker", "mcp"):
@@ -48,7 +56,8 @@ def main(argv: list[str] | None = None) -> int:
             from .mcp import run_mcp
         except ImportError:
             print(
-                "error: MCP support is not installed. Install it with: pip install 'mdcrawl[mcp]'",
+                "error: MCP support is not installed. "
+                "Install it with: pip install 'mdcrawl[mcp]'",
                 file=sys.stderr,
             )
             return 1
