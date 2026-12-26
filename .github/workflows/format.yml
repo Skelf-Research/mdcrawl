@@ -1,0 +1,40 @@
+name: Format
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      MDCRAWL_TEST_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: feat/mcp_server
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv lock
+      - run: uv run ruff format .
+      - run: uv run ruff check . --fix
+      - name: Commit formatting and lockfile
+        run: |
+          git config user.name "Shashank Singh"
+          git config user.email "ShashankS1011@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing to commit"
+          else
+            git commit -m "style: format code and update lockfile"
+            git push origin HEAD:feat/mcp_server
+          fi
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -v
