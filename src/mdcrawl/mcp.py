@@ -76,6 +76,8 @@ def _truncate(text: str, max_chars: int) -> str:
 
 
 def _content(page: Any) -> str:
+    if isinstance(page, str):
+        return page
     if isinstance(page, dict):
         return str(page.get("content") or "")
     return str(getattr(page, "content", "") or "")
@@ -140,9 +142,7 @@ def create_server(
         await validate(url)
         remote = require_client()
         pages = min(max(1, max_pages), settings.mcp_max_pages)
-        task = await remote.run_task(
-            f"{strategy}_crawl", url, {"max_pages": pages}
-        )
+        task = await remote.run_task(f"{strategy}_crawl", url, {"max_pages": pages})
         results = task.get("results", []) if isinstance(task, dict) else []
         return [
             {
