@@ -1,4 +1,4 @@
-"""Command line entry point: ``mdcrawl serve | worker | convert``."""
+"""Command-line interface: mdcrawl serve | worker | convert | mcp."""
 
 from __future__ import annotations
 
@@ -25,9 +25,16 @@ def main(argv: list[str] | None = None) -> int:
     convert = sub.add_parser("convert", help="convert a URL, HTML file or stdin to Markdown")
     convert.add_argument("url", help="HTTP(S) URL, local HTML file, or - for stdin")
 
+    mcp = sub.add_parser("mcp", help="run the MCP server over stdio")
+    mcp.add_argument(
+        "--url",
+        default=None,
+        help="mdcrawl server URL for crawls, cached reads and extraction (or set MDCRAWL_URL)",
+    )
+
     args = parser.parse_args(argv)
 
-    if args.command in ("serve", "worker"):
+    if args.command in ("serve", "worker", "mcp"):
         from .config import get_settings
 
         try:
@@ -43,6 +50,16 @@ def main(argv: list[str] | None = None) -> int:
         from .worker import run
 
         run()
+    elif args.command == "mcp":
+        try:
+            from .mcp import run_mcp
+        except ImportError:
+            print(
+                "error: MCP support is not installed. Install it with: pip install 'mdcrawl[mcp]'",
+                file=sys.stderr,
+            )
+            return 1
+        run_mcp(args.url)
     elif args.command == "convert":
         from .fetch import FetchError, fetch_text, html_to_markdown
 
