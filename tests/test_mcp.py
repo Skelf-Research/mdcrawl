@@ -35,7 +35,7 @@ class FakeClient:
 
     async def run_task(self, service, url, parameters):
         self.calls.append((service, url, parameters))
-        if service == "structured_extraction":
+        if service == "structured_task":
             return {"result": {"title": "Home"}}
         return {
             "results": [
@@ -165,7 +165,7 @@ async def test_remote_tools_and_page_cap():
         )
         assert not extracted.is_error
         assert "Home" in text_of(extracted)
-        assert fake.calls[-1][2]["schema"] == {"type": "object"}
+        assert fake.calls[-1][2]["json_schema"] == {"type": "object"}
 
 
 async def test_redirect_targets_are_validated():
