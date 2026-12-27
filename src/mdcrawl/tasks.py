@@ -261,8 +261,12 @@ class TaskSpec:
             raise ValueError(f"Missing required parameter(s) for {self.name}: {', '.join(missing)}")
         for key, value in params.items():
             expected = self.parameters[key]
+            if key in {"max_pages", "concurrent_requests"} and isinstance(value, bool):
+                raise ValueError(f"Parameter {key!r} must be an integer of at least 1")
             if value is not None and not isinstance(value, expected):
                 raise ValueError(f"Parameter {key!r} has the wrong type")
+            if key in {"max_pages", "concurrent_requests"} and value is not None and value < 1:
+                raise ValueError(f"Parameter {key!r} must be at least 1")
         return params
 
 
