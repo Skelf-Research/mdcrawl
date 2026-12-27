@@ -47,6 +47,20 @@ def test_task_parameter_validation():
     assert spec.validate({"prompt": "x"}) == {"prompt": "x"}
 
 
+@pytest.mark.parametrize("task_name", ["sitemap_crawl", "recursive_crawl"])
+@pytest.mark.parametrize("parameter", ["max_pages", "concurrent_requests"])
+@pytest.mark.parametrize("value", [0, -1, True, False])
+def test_crawl_task_integer_parameters_must_be_positive_integers(task_name, parameter, value):
+    with pytest.raises(ValueError, match=parameter):
+        TASKS[task_name].validate({parameter: value})
+
+
+@pytest.mark.parametrize("task_name", ["sitemap_crawl", "recursive_crawl"])
+@pytest.mark.parametrize("parameter", ["max_pages", "concurrent_requests"])
+def test_crawl_task_integer_parameters_accept_one(task_name, parameter):
+    assert TASKS[task_name].validate({parameter: 1}) == {parameter: 1}
+
+
 @pytest.mark.parametrize("site", ["pages", "index", "malformed"], indirect=True)
 async def test_fallback_sitemap_is_downloaded_once(site):
     result = await SitemapCrawler(site.base).crawl()
