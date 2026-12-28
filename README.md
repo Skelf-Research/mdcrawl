@@ -129,6 +129,10 @@ name the variable to fix.
   removing `script`, `style`, `noscript`, `template`, `svg` and `iframe`. If
   the page has a `<main>` element (or `role="main"`, or exactly one
   `<article>`), only that part is converted, which drops most navigation.
+  It decodes the page with the charset in the `Content-Type` header. If the
+  header names none, it uses the byte order mark, `<meta charset>` or XML
+  declaration of the document, and UTF-8 if there is none of these or the
+  declared charset cannot be right.
 - `services.py` has the `raw` and `md` services. Each caches its output per
   domain in `MDCRAWL_DATA_DIR/<domain>_<service>.db` (SQLite, Brotli-compressed).
   A cached page is returned until you pass `refresh=true`.
