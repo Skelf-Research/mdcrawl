@@ -38,6 +38,8 @@ class Settings:
     task_result_ttl: int = 86400
     openai_model: str = "gpt-4o-mini"
     llm_max_chars: int = 100_000
+    server_url: str | None = None
+    mcp_max_pages: int = 100
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -54,6 +56,8 @@ class Settings:
             task_result_ttl=_int("MDCRAWL_TASK_RESULT_TTL", cls.task_result_ttl),
             openai_model=os.getenv("MDCRAWL_OPENAI_MODEL", cls.openai_model),
             llm_max_chars=_int("MDCRAWL_LLM_MAX_CHARS", cls.llm_max_chars),
+            server_url=os.getenv("MDCRAWL_URL") or None,
+            mcp_max_pages=_int("MDCRAWL_MCP_MAX_PAGES", cls.mcp_max_pages),
         )
 
 

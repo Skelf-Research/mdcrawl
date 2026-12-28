@@ -1,6 +1,7 @@
-"""Synchronous URL services: fetch a page (``raw``) or convert it to Markdown (``md``).
+"""Content services: fetch a URL once, cache the result per domain.
 
-Results are cached per domain and service in SQLite (see ``storage``).
+Each service turns a URL into content (raw HTML, Markdown, ...) and stores it
+in its own PageStore, so repeat requests are served from cache.
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ from .storage import PageStore, PageStoreConfig, url_hash
 
 
 class ContentService(ABC):
+    """Base class for a per domain, cached URL processor."""
+
     name: str
     description: str
 
@@ -31,14 +34,19 @@ class ContentService(ABC):
             self._store = await PageStore.create(f"{self.domain}_{self.name}", config)
         return self._store
 
-    async def process_url(self, url: str, refresh: bool = False) -> str:
+    async def process_url(
+        self,
+        url: str,
+        refresh: bool = False,
+        url_validator: fetch.UrlValidator | None = None,
+    ) -> str:
         """Return the processed content for a URL, using the cache unless refresh is set."""
         store = await self.get_store()
         if not refresh:
             cached = await store.get_page(url)
             if cached is not None:
                 return cached["content"]
-        content = await self._produce(url, refresh)
+        content = await self._produce(url, refresh, url_validator)
         await store.create_or_update_page(url, content)
         return content
 
@@ -47,23 +55,31 @@ class ContentService(ABC):
         return await store.get_page_by_hash(page_hash)
 
     @abstractmethod
-    async def _produce(self, url: str, refresh: bool) -> str: ...
+    async def _produce(
+        self, url: str, refresh: bool, url_validator: fetch.UrlValidator | None = None
+    ) -> str: ...
 
 
 class RawService(ContentService):
     name = "raw"
     description = "Fetch a URL and return the raw HTML."
 
-    async def _produce(self, url: str, refresh: bool) -> str:
-        return await fetch.fetch_text(url)
+    async def _produce(
+        self, url: str, refresh: bool, url_validator: fetch.UrlValidator | None = None
+    ) -> str:
+        return await fetch.fetch_text(url, url_validator=url_validator)
 
 
 class MarkdownService(ContentService):
     name = "md"
     description = "Fetch a URL and return its content as Markdown."
 
-    async def _produce(self, url: str, refresh: bool) -> str:
-        html = await RawService(self.domain).process_url(url, refresh=refresh)
+    async def _produce(
+        self, url: str, refresh: bool, url_validator: fetch.UrlValidator | None = None
+    ) -> str:
+        html = await RawService(self.domain).process_url(
+            url, refresh=refresh, url_validator=url_validator
+        )
         return fetch.html_to_markdown(html)
 
 

@@ -160,3 +160,68 @@ first. Issues labelled `good first issue` are a good place to start.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## MCP server
+
+mdcrawl can run as an MCP server over stdio, so an agent can fetch pages,
+crawl sites and extract structured data through four tools:
+`fetch_markdown`, `crawl_site`, `read_cached` and `extract`.
+
+Install the optional extra and start it with:
+
+```bash
+pip install 'mdcrawl[mcp]'
+mdcrawl mcp
+```
+
+From a clone of this repository, use:
+
+```bash
+uv run --extra mcp mdcrawl mcp
+```
+
+With no server configured, `fetch_markdown` runs in the MCP process.
+`crawl_site`, `read_cached` and `extract` need a running mdcrawl server.
+Point the MCP process at one with `--url` or `MDCRAWL_URL`. When a server
+is configured, `fetch_markdown` uses that server too.
+
+```bash
+mdcrawl mcp --url http://127.0.0.1:8000
+```
+
+If the server needs a key, set `MDCRAWL_API_KEY`, or set
+`MDCRAWL_API_KEYS` and the first key in the list is used. Crawls are
+capped by `MDCRAWL_MCP_MAX_PAGES`, which defaults to 100 pages.
+`fetch_markdown` and `read_cached` return at most 50000 characters by
+default, and callers can ask for less with `max_chars`.
+
+Only public http and https URLs are accepted. Loopback, private, link
+local and reserved addresses are refused, including hostnames that
+resolve to them and redirect targets in local mode. In server mode the
+starting URL is checked before it is sent to the server. Pages found by
+a crawl are fetched by that server, so its network position and fetch
+policy still matter.
+
+Claude Code:
+
+```bash
+claude mcp add mdcrawl -- uvx --from 'mdcrawl[mcp]' mdcrawl mcp
+```
+
+Claude Desktop, in `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "mdcrawl": {
+      "command": "uvx",
+      "args": ["--from", "mdcrawl[mcp]", "mdcrawl", "mcp"],
+      "env": {
+        "MDCRAWL_URL": "http://127.0.0.1:8000"
+      }
+    }
+  }
+}
+```
+
+Leave `MDCRAWL_URL` out for local fetch only mode.
