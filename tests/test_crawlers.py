@@ -98,6 +98,17 @@ async def test_sitemap_crawl_reads_gzipped_sitemaps():
     app.router.add_get("/sitemap_index.xml.gz", sitemap_index_gz)
     app.router.add_get("/sitemap_pages.xml.gz", sitemap_pages_gz)
     app.router.add_get("/gz-page", page)
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server()
+    base = str(server.make_url("")).rstrip("/")
+    try:
+        result = await SitemapCrawler(base).crawl()
+        assert result["sitemaps_processed"] == 2
+        assert result["pages_processed"] == 1
+        assert result["results"][0]["url"] == f"{base}/gz-page"
+        assert result["results"][0]["status"] == "success"
+    finally:
+        await server.close()
 
 
 async def test_sitemap_crawl_uses_all_robots_sitemaps():
@@ -139,10 +150,11 @@ async def test_sitemap_crawl_uses_all_robots_sitemaps():
     base = str(server.make_url("")).rstrip("/")
     try:
         result = await SitemapCrawler(base).crawl()
+        assert result["sitemap_url"] == f"{base}/sitemap-a.xml"
+        assert result["sitemap_urls"] == [f"{base}/sitemap-a.xml", f"{base}/sitemap-b.xml"]
         assert result["sitemaps_processed"] == 2
-        assert result["pages_processed"] == 1
-        assert result["results"][0]["url"] == f"{base}/gz-page"
-        assert result["results"][0]["status"] == "success"
+        urls = {r["url"] for r in result["results"] if r["status"] == "success"}
+        assert urls == {f"{base}/a", f"{base}/b"}
     finally:
         await server.close()
 
@@ -174,10 +186,5 @@ async def test_sitemap_crawl_rejects_gzip_bomb(monkeypatch):
         assert result["results"][0]["type"] == "sitemap"
         assert result["results"][0]["status"] == "error"
         assert "larger than" in result["results"][0]["error"]
-        assert result["sitemap_url"] == f"{base}/sitemap-a.xml"
-        assert result["sitemap_urls"] == [f"{base}/sitemap-a.xml", f"{base}/sitemap-b.xml"]
-        assert result["sitemaps_processed"] == 2
-        urls = {r["url"] for r in result["results"] if r["status"] == "success"}
-        assert urls == {f"{base}/a", f"{base}/b"}
     finally:
         await server.close()
