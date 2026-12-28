@@ -24,8 +24,8 @@ def validate_url(url: str) -> str:
     return url
 
 
-async def fetch_text(url: str) -> str:
-    """Fetch a URL and return the response body as text.
+async def fetch_bytes(url: str) -> tuple[bytes, str]:
+    """Fetch a URL and return (body_bytes, encoding).
 
     Enforces the configured timeout and maximum size. Raises FetchError on
     network errors, non-2xx responses or oversized bodies.
@@ -47,11 +47,21 @@ async def fetch_text(url: str) -> str:
                         raise FetchError(f"{url} is larger than {settings.max_page_bytes} bytes")
                     chunks.append(chunk)
                 encoding = response.get_encoding() if response.charset else "utf-8"
-                return b"".join(chunks).decode(encoding, errors="replace")
+                return b"".join(chunks), encoding
     except FetchError:
         raise
     except (aiohttp.ClientError, TimeoutError) as exc:
         raise FetchError(f"Could not fetch {url}: {str(exc) or type(exc).__name__}") from exc
+
+
+async def fetch_text(url: str) -> str:
+    """Fetch a URL and return the response body as text.
+
+    Enforces the configured timeout and maximum size. Raises FetchError on
+    network errors, non-2xx responses or oversized bodies.
+    """
+    body, encoding = await fetch_bytes(url)
+    return body.decode(encoding, errors="replace")
 
 
 _DROP_TAGS = ("script", "style", "noscript", "template", "svg", "iframe")
