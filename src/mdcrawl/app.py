@@ -108,7 +108,7 @@ async def process_url_path(service: str, url: str, request: Request) -> dict:
 
 @protected.get("/hash/{service}/{domain}/{page_hash}")
 async def get_by_hash(service: str, domain: str, page_hash: str) -> dict:
-    """Read a cached page by domain and URL hash (MD5 of the lowercased URL)."""
+    """Read a cached page by domain and URL hash (scheme and host lowercased, fragment dropped)."""
     try:
         service_cls = services.get_service(service)
     except KeyError as exc:
