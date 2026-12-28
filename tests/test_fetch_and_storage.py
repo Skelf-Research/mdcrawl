@@ -23,6 +23,53 @@ def test_html_to_markdown_prefers_main_content():
     assert md == "## Real\n\nBody\n"
 
 
+def test_html_to_markdown_uses_role_main():
+    md = fetch.html_to_markdown(
+        '<body><nav>Menu</nav><div role="main"><h2>Real</h2><p>Body</p></div>'
+        "<footer>Foot</footer></body>"
+    )
+    assert md == "## Real\n\nBody\n"
+    assert "Menu" not in md and "Foot" not in md
+
+
+def test_html_to_markdown_uses_single_article():
+    md = fetch.html_to_markdown(
+        "<body><nav>Menu</nav><article><h2>Only</h2><p>Text</p></article>"
+        "<footer>Foot</footer></body>"
+    )
+    assert md == "## Only\n\nText\n"
+    assert "Menu" not in md and "Foot" not in md
+
+
+def test_html_to_markdown_keeps_all_articles_when_multiple():
+    md = fetch.html_to_markdown(
+        "<body><article><h2>First</h2><p>One</p></article>"
+        "<article><h2>Second</h2><p>Two</p></article></body>"
+    )
+    assert md == "## First\n\nOne\n\n## Second\n\nTwo\n"
+
+
+def test_html_to_markdown_handles_fragment_without_body():
+    assert fetch.html_to_markdown("<p>hi</p>") == "hi\n"
+
+
+def test_html_to_markdown_drops_non_content_tags():
+    md = fetch.html_to_markdown(
+        "<body><p>keep</p><svg><text>svgtext</text></svg><iframe>frametext</iframe>"
+        "<template><p>tmpltext</p></template><noscript><p>nstext</p></noscript></body>"
+    )
+    assert md == "keep\n"
+
+
+def test_html_to_markdown_collapses_blank_lines():
+    md = fetch.html_to_markdown(
+        "<body><h1>Head</h1>\n\n\n\n<p>A</p>\n\n\n\n\n<p>B</p>\n\n\n</body>"
+    )
+    assert md == "# Head\n\nA\n\nB\n"
+    assert "\n\n\n" not in md
+    assert md.endswith("\n") and not md.endswith("\n\n")
+
+
 @pytest.mark.parametrize("bad", ["ftp://example.com", "example.com", "/relative", ""])
 def test_validate_url_rejects_non_http(bad):
     with pytest.raises(ValueError):
@@ -45,11 +92,11 @@ async def test_fetch_enforces_size_limit(site, monkeypatch):
 
 async def test_page_store_roundtrip(tmp_path):
     store = await PageStore.create("example.com_md", PageStoreConfig(db_path=str(tmp_path)))
-    await store.create_or_update_page("https://Example.com/A", "hello")
+    await store.create_or_update_page("https://Example.com/a", "hello")
     assert (await store.get_page("https://example.com/a"))["content"] == "hello"
     by_hash = await store.get_page_by_hash(url_hash("https://example.com/a"))
-    assert by_hash["url"] == "https://Example.com/A"
-    await store.create_or_update_page("https://Example.com/A", "changed")
+    assert by_hash["url"] == "https://Example.com/a"
+    await store.create_or_update_page("https://Example.com/a", "changed")
     assert (await store.get_page("https://example.com/a"))["content"] == "changed"
     assert await store.count_pages() == 1
     assert await store.delete_page("https://example.com/a")
@@ -69,3 +116,10 @@ async def test_markdown_service_caches(site):
     assert site.hits["/docs/a"] == 1
     await service.process_url(f"{site.base}/docs/a", refresh=True)
     assert site.hits["/docs/a"] == 2
+
+
+def test_url_hash_normalises_scheme_and_host_only():
+    assert url_hash("https://ex.com/Foo") != url_hash("https://ex.com/foo")
+    assert url_hash("https://ex.com/a?id=Ab") != url_hash("https://ex.com/a?id=ab")
+    assert url_hash("HTTPS://EX.COM/a") == url_hash("https://ex.com/a")
+    assert url_hash("https://ex.com/a#x") == url_hash("https://ex.com/a")

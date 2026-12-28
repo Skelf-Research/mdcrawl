@@ -73,13 +73,13 @@ Page responses look like this:
 {"service": "md", "url": "https://example.com", "url_hash": "c984d06a...", "content": "..."}
 ```
 
-`url_hash` is the MD5 of the lowercased URL. It is the key used by `/hash`.
+`url_hash` is the MD5 of the URL with lowercased scheme and host (path and query keep their case, fragment is dropped). It is the key used by `/hash`.
 
 ### Background tasks
 
 | Task | Parameters | Result |
 | --- | --- | --- |
-| `sitemap_crawl` | `max_pages` (1000), `concurrent_requests` (5), `refresh` | Finds the sitemap via `robots.txt` or `/sitemap.xml` (fetched once), follows sitemap indexes, converts every page. |
+| `sitemap_crawl` | `max_pages` (1000), `concurrent_requests` (5), `refresh` | Finds every sitemap listed in `robots.txt` (or falls back to `/sitemap.xml`, fetched once), follows sitemap indexes, and converts every page. |
 | `recursive_crawl` | `max_pages` (100), `concurrent_requests` (5), `allowed_backward_links` (false), `refresh` | Breadth-first crawl of links on the same host. By default only paths under the start URL's path. |
 | `structured_task` | `prompt` (required), `json_schema`, `refresh` | Converts the page to Markdown and asks the model for JSON. Needs `OPENAI_API_KEY`. |
 

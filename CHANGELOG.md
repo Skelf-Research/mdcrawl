@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cache keys keep the case of the path and query, so `/Foo` and `/foo` are no longer treated as the same page. Existing cache entries are refetched once (#13).
 - `sitemap_crawl` no longer downloads `/sitemap.xml` twice (#21).
 
 ### Added
 
 - `sitemap_crawl` reads gzipped sitemaps (`.xml.gz`) (#17).
+- `sitemap_crawl` uses every sitemap listed in `robots.txt`, not just the first (#16).
 - `mdcrawl convert` accepts a local HTML file or `-` for stdin (#19).
 
 - FastAPI service that fetches a page, strips scripts and styling, and returns clean Markdown (`md`) or raw HTML (`raw`).

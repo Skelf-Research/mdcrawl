@@ -98,6 +98,42 @@ async def test_sitemap_crawl_reads_gzipped_sitemaps():
     app.router.add_get("/sitemap_index.xml.gz", sitemap_index_gz)
     app.router.add_get("/sitemap_pages.xml.gz", sitemap_pages_gz)
     app.router.add_get("/gz-page", page)
+
+
+async def test_sitemap_crawl_uses_all_robots_sitemaps():
+    async def robots(request: web.Request) -> web.Response:
+        return web.Response(
+            text=(
+                "User-agent: *\n"
+                f"Sitemap: {base}/sitemap-a.xml\n"
+                f"SITEMAP: {base}/sitemap-b.xml\n"
+                f"sitemap: {base}/sitemap-a.xml\n"
+            )
+        )
+
+    async def sitemap_a(request: web.Request) -> web.Response:
+        body = (
+            '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            f"<url><loc>{base}/a</loc></url></urlset>"
+        )
+        return web.Response(text=body, content_type="application/xml")
+
+    async def sitemap_b(request: web.Request) -> web.Response:
+        body = (
+            '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            f"<url><loc>{base}/b</loc></url></urlset>"
+        )
+        return web.Response(text=body, content_type="application/xml")
+
+    async def page(request: web.Request) -> web.Response:
+        return web.Response(text=f"<html><body><h1>{request.path}</h1></body></html>")
+
+    app = web.Application()
+    app.router.add_get("/robots.txt", robots)
+    app.router.add_get("/sitemap-a.xml", sitemap_a)
+    app.router.add_get("/sitemap-b.xml", sitemap_b)
+    app.router.add_get("/a", page)
+    app.router.add_get("/b", page)
     server = TestServer(app, host="127.0.0.1")
     await server.start_server()
     base = str(server.make_url("")).rstrip("/")
@@ -138,5 +174,10 @@ async def test_sitemap_crawl_rejects_gzip_bomb(monkeypatch):
         assert result["results"][0]["type"] == "sitemap"
         assert result["results"][0]["status"] == "error"
         assert "larger than" in result["results"][0]["error"]
+        assert result["sitemap_url"] == f"{base}/sitemap-a.xml"
+        assert result["sitemap_urls"] == [f"{base}/sitemap-a.xml", f"{base}/sitemap-b.xml"]
+        assert result["sitemaps_processed"] == 2
+        urls = {r["url"] for r in result["results"] if r["status"] == "success"}
+        assert urls == {f"{base}/a", f"{base}/b"}
     finally:
         await server.close()
