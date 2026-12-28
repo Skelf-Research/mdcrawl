@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `sitemap_crawl` no longer downloads `/sitemap.xml` twice (#21).
+- Pages that declare their encoding only in `<meta charset>` are decoded correctly instead of as UTF-8 (#14).
 
 ### Added
 

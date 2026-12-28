@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 import aiohttp
 from bs4 import BeautifulSoup
+from bs4.dammit import EncodingDetector
 from markdownify import markdownify
 
 from .config import get_settings
@@ -22,6 +23,23 @@ def validate_url(url: str) -> str:
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError(f"Not an absolute http(s) URL: {url!r}")
     return url
+
+
+def _decode_undeclared(body: bytes) -> str:
+    """Decode a body whose Content-Type names no charset.
+
+    Uses the byte order mark, <meta charset> or XML declaration, else UTF-8.
+    """
+    data, encoding = EncodingDetector.strip_byte_order_mark(body)
+    if encoding is None:
+        encoding = EncodingDetector.find_declared_encoding(data, is_html=True)
+        # A declaration readable as ASCII cannot be in UTF-16 or UTF-32.
+        if encoding is None or encoding.startswith(("utf-16", "utf-32")):
+            encoding = "utf-8"
+    try:
+        return data.decode(encoding, errors="replace")
+    except LookupError:
+        return data.decode("utf-8", errors="replace")
 
 
 async def fetch_text(url: str) -> str:
@@ -46,8 +64,10 @@ async def fetch_text(url: str) -> str:
                     if size > settings.max_page_bytes:
                         raise FetchError(f"{url} is larger than {settings.max_page_bytes} bytes")
                     chunks.append(chunk)
-                encoding = response.get_encoding() if response.charset else "utf-8"
-                return b"".join(chunks).decode(encoding, errors="replace")
+                body = b"".join(chunks)
+                if response.charset:
+                    return body.decode(response.get_encoding(), errors="replace")
+                return _decode_undeclared(body)
     except FetchError:
         raise
     except (aiohttp.ClientError, TimeoutError) as exc:
