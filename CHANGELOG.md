@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cache keys keep the case of the path and query, so `/Foo` and `/foo` are no longer treated as the same page. Existing cache entries are refetched once (#13).
 - `sitemap_crawl` no longer downloads `/sitemap.xml` twice (#21).
 
 ### Added

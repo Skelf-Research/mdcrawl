@@ -73,7 +73,7 @@ Page responses look like this:
 {"service": "md", "url": "https://example.com", "url_hash": "c984d06a...", "content": "..."}
 ```
 
-`url_hash` is the MD5 of the lowercased URL. It is the key used by `/hash`.
+`url_hash` is the MD5 of the URL with lowercased scheme and host (path and query keep their case, fragment is dropped). It is the key used by `/hash`.
 
 ### Background tasks
 
