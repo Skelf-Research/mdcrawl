@@ -79,8 +79,11 @@ class PageStore:
     def _decompress(blob: bytes) -> str:
         return brotli.decompress(blob).decode("utf-8")
 
-    async def create_or_update_page(self, url: str, content: str) -> None:
-        """Insert a page, or update it if its content changed."""
+    async def create_or_update_page(self, url: str, content: str, touch: bool = False) -> None:
+        """Insert a page, or update it if its content changed.
+
+        With touch, a successful refetch also renews the timestamp when the content is unchanged.
+        """
         await self._init_db()
         compressed = self._compress(content)
         content_hash = hashlib.md5(compressed).hexdigest()
@@ -93,9 +96,9 @@ class PageStore:
                     content = excluded.content,
                     content_hash = excluded.content_hash,
                     updated_at = CURRENT_TIMESTAMP
-                WHERE content_hash != excluded.content_hash
+                WHERE content_hash != excluded.content_hash OR ?
                 """,
-                (url, url_hash(url), compressed, content_hash),
+                (url, url_hash(url), compressed, content_hash, int(touch)),
             )
             await conn.commit()
 

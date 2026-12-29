@@ -13,7 +13,7 @@ from . import __version__
 DEFAULT_USER_AGENT = f"mdcrawl/{__version__} (+https://github.com/Skelf-Research/mdcrawl)"
 
 
-def _int(name: str, default: int) -> int:
+def _int(name: str, default: int, minimum: int = 1) -> int:
     value = os.getenv(name)
     if value in (None, ""):
         return default
@@ -21,8 +21,9 @@ def _int(name: str, default: int) -> int:
         number = int(value)
     except ValueError as exc:
         raise ValueError(f"{name} must be a whole number, got {value!r}") from exc
-    if number < 1:
-        raise ValueError(f"{name} must be greater than zero, got {value!r}")
+    if number < minimum:
+        requirement = "greater than zero" if minimum == 1 else f"at least {minimum}"
+        raise ValueError(f"{name} must be {requirement}, got {value!r}")
     return number
 
 
@@ -36,6 +37,7 @@ class Settings:
     max_page_bytes: int = 10 * 1024 * 1024
     worker_concurrency: int = 4
     task_result_ttl: int = 86400
+    cache_ttl: int = 0
     openai_model: str = "gpt-4o-mini"
     llm_max_chars: int = 100_000
 
@@ -52,6 +54,7 @@ class Settings:
             max_page_bytes=_int("MDCRAWL_MAX_PAGE_BYTES", cls.max_page_bytes),
             worker_concurrency=_int("MDCRAWL_WORKER_CONCURRENCY", cls.worker_concurrency),
             task_result_ttl=_int("MDCRAWL_TASK_RESULT_TTL", cls.task_result_ttl),
+            cache_ttl=_int("MDCRAWL_CACHE_TTL", cls.cache_ttl, minimum=0),
             openai_model=os.getenv("MDCRAWL_OPENAI_MODEL", cls.openai_model),
             llm_max_chars=_int("MDCRAWL_LLM_MAX_CHARS", cls.llm_max_chars),
         )

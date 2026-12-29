@@ -6,11 +6,27 @@ Results are cached per domain and service in SQLite (see ``storage``).
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from . import fetch
 from .config import get_settings
 from .storage import PageStore, PageStoreConfig, url_hash
+
+
+def _is_stale(updated_at: str | None, ttl: int) -> bool:
+    """Return whether a cached page has reached the TTL. SQLite stores UTC times."""
+    if ttl == 0:
+        return False
+    if not updated_at:
+        return True
+    try:
+        updated = datetime.fromisoformat(updated_at)
+    except ValueError:
+        return True
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - updated).total_seconds() >= ttl
 
 
 class ContentService(ABC):
@@ -36,10 +52,13 @@ class ContentService(ABC):
         store = await self.get_store()
         if not refresh:
             cached = await store.get_page(url)
-            if cached is not None:
+            if cached is not None and not _is_stale(cached["updated_at"], get_settings().cache_ttl):
                 return cached["content"]
         content = await self._produce(url, refresh)
-        await store.create_or_update_page(url, content)
+        if get_settings().cache_ttl:
+            await store.create_or_update_page(url, content, touch=True)
+        else:
+            await store.create_or_update_page(url, content)
         return content
 
     async def get_by_hash(self, page_hash: str) -> dict | None:

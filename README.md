@@ -115,6 +115,7 @@ name the variable to fix.
 | `MDCRAWL_MAX_PAGE_BYTES` | `10485760` | Pages larger than this are rejected. |
 | `MDCRAWL_WORKER_CONCURRENCY` | `4` | Tasks a worker runs at once. |
 | `MDCRAWL_TASK_RESULT_TTL` | `86400` | Seconds task results are kept. |
+| `MDCRAWL_CACHE_TTL` | `0` | Seconds before a cached page is fetched again. `0` means cached pages never expire. |
 | `OPENAI_API_KEY` | empty | For `structured_task`. |
 | `OPENAI_BASE_URL` | OpenAI | Point at any OpenAI-compatible API (for example a local Ollama). |
 | `MDCRAWL_OPENAI_MODEL` | `gpt-4o-mini` | Model for `structured_task`. |
@@ -131,7 +132,8 @@ name the variable to fix.
   `<article>`), only that part is converted, which drops most navigation.
 - `services.py` has the `raw` and `md` services. Each caches its output per
   domain in `MDCRAWL_DATA_DIR/<domain>_<service>.db` (SQLite, Brotli-compressed).
-  A cached page is returned until you pass `refresh=true`.
+  A cached page is returned until you pass `refresh=true` or, if
+  `MDCRAWL_CACHE_TTL` is set, until it reaches that age.
 - `tasks.py` holds the crawlers and the structured extraction. They run in an
   [arq](https://github.com/python-arq/arq) worker and write every page into the
   same cache.
