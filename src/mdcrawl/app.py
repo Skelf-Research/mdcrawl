@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__, fetch, services, tasks
 from .config import get_settings
+from .storage import PageStore, PageStoreConfig
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -120,6 +121,24 @@ async def get_by_hash(service: str, domain: str, page_hash: str) -> dict:
         **services.describe(service, page["url"], page["content"]),
         "updated_at": page["updated_at"],
     }
+
+
+@protected.get("/pages/{service}/{domain}")
+async def list_pages(
+    service: str,
+    domain: str,
+    page: int = Query(1, ge=1, description="Page number, starting at 1"),
+    per_page: int = Query(50, ge=1, le=100, description="Number of cached pages to return"),
+) -> dict:
+    """List cached pages for a domain without creating a cache file."""
+    try:
+        service_cls = services.get_service(service)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc.args[0])) from exc
+    store = PageStore(
+        f"{domain}_{service_cls.name}", PageStoreConfig(db_path=get_settings().data_dir)
+    )
+    return await store.list_existing(page, per_page)
 
 
 @protected.get("/task/services")

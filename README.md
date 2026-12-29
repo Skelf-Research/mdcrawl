@@ -63,6 +63,7 @@ except `/health` needs `Authorization: Bearer <key>`.
 | GET | `/url/{service}?url=...&refresh=false` | Fetches (or reads from cache) one page. |
 | GET | `/url/{service}/{url}` | Same, with the target URL in the path. |
 | GET | `/hash/{service}/{domain}/{url_hash}` | Reads a cached page by its hash. |
+| GET | `/pages/{service}/{domain}?page=1&per_page=50` | Lists cached pages for a domain. |
 | GET | `/task/services` | Lists background tasks and their parameters. |
 | POST | `/task/{service}` | Queues a task. Body: `{"url": "...", "parameters": {...}}`. |
 | GET | `/task/{service}/{task_id}` | Task status, and the result once it is `complete`. |

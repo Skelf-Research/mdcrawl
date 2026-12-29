@@ -6,10 +6,12 @@ Each store is one SQLite file under the data directory, named
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import aiosqlite
@@ -143,3 +145,36 @@ class PageStore:
             cursor = await conn.execute("DELETE FROM pages WHERE url_hash = ?", (url_hash(url),))
             await conn.commit()
             return cursor.rowcount > 0
+
+    async def list_existing(self, page: int, per_page: int) -> dict:
+        """List pages from an existing cache without creating a file or directory."""
+        if not await asyncio.to_thread(os.path.isfile, self.db_path):
+            return {"total": 0, "pages": []}
+        uri = Path(self.db_path).absolute().as_uri() + "?mode=ro"
+        try:
+            async with aiosqlite.connect(uri, uri=True) as conn:
+                conn.row_factory = aiosqlite.Row
+                await conn.execute("BEGIN")
+                cursor = await conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pages'"
+                )
+                if await cursor.fetchone() is None:
+                    return {"total": 0, "pages": []}
+                cursor = await conn.execute("SELECT COUNT(*) FROM pages")
+                row = await cursor.fetchone()
+                total = row[0] if row else 0
+                offset = (page - 1) * per_page
+                if offset >= total:
+                    return {"total": total, "pages": []}
+                cursor = await conn.execute(
+                    "SELECT url, url_hash, updated_at FROM pages "
+                    "ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
+                    (per_page, offset),
+                )
+                rows = await cursor.fetchall()
+                return {"total": total, "pages": [dict(r) for r in rows]}
+        except aiosqlite.OperationalError:
+            # The cache file may have been removed between the check and opening it.
+            if not os.path.isfile(self.db_path):
+                return {"total": 0, "pages": []}
+            raise
