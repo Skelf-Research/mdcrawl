@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urljoin, urlparse
+from urllib.robotparser import RobotFileParser
 
 from bs4 import BeautifulSoup
 
@@ -37,6 +38,44 @@ async def _convert(md: MarkdownService, url: str, refresh: bool) -> dict:
         return {"url": url, "url_hash": url_hash(url), "status": "success"}
     except Exception as exc:  # noqa: BLE001 - one bad page must not stop a crawl
         return {"url": url, "status": "error", "error": str(exc)}
+
+
+class _Robots:
+    """robots.txt rules for one crawl, fetched once per origin."""
+
+    def __init__(self):
+        self.user_agent = get_settings().user_agent
+        self._parsers: dict[str, asyncio.Task[RobotFileParser]] = {}
+
+    async def _load(self, robots_url: str) -> RobotFileParser:
+        parser = RobotFileParser(robots_url)
+        try:
+            body = await fetch.fetch_text(robots_url)
+        except fetch.FetchError as exc:
+            # RFC 9309: a missing robots.txt (4xx) allows crawling, while a
+            # server or network error means the site should not be crawled.
+            if exc.status is not None and 400 <= exc.status < 500:
+                parser.allow_all = True
+            else:
+                parser.disallow_all = True
+        else:
+            parser.parse(body.splitlines())
+        return parser
+
+    async def allowed(self, url: str) -> bool:
+        try:
+            fetch.validate_url(url)
+        except ValueError:
+            # Let the normal conversion step report an invalid URL.
+            return True
+        robots_url = urljoin(url, "/robots.txt")
+        if robots_url not in self._parsers:
+            self._parsers[robots_url] = asyncio.create_task(self._load(robots_url))
+        parser = await self._parsers[robots_url]
+        return parser.can_fetch(self.user_agent, url)
+
+    def skipped(self, url: str) -> dict:
+        return {"url": url, "status": "skipped", "reason": "Disallowed by robots.txt"}
 
 
 # --- Sitemap crawl ---------------------------------------------------------
@@ -135,9 +174,12 @@ class SitemapCrawler:
             return {"status": "error", "error": "No sitemap found", "start_url": self.start_url}
         urls, sitemaps_processed, errors = await self.collect_urls(sitemap_urls, prefetched_body)
         md = MarkdownService(self.domain)
+        robots = _Robots()
 
         async def one(url: str) -> dict:
             async with self.semaphore:
+                if not await robots.allowed(url):
+                    return robots.skipped(url)
                 return await _convert(md, url, refresh)
 
         results = await asyncio.gather(*(one(u) for u in urls))
@@ -207,8 +249,10 @@ class RecursiveCrawler:
                 links.append(absolute)
         return links
 
-    async def _visit(self, url: str, refresh: bool) -> tuple[dict, list[str]]:
+    async def _visit(self, url: str, refresh: bool, robots: _Robots) -> tuple[dict, list[str]]:
         async with self.semaphore:
+            if not await robots.allowed(url):
+                return robots.skipped(url), []
             result = await _convert(MarkdownService(self.domain), url, refresh)
             if result["status"] != "success":
                 return result, []
@@ -219,12 +263,15 @@ class RecursiveCrawler:
             return result, links
 
     async def crawl(self, refresh: bool = False) -> dict:
+        robots = _Robots()
         queue = deque([self.start_url])
         seen = {self.start_url}
         results: list[dict] = []
         while queue and len(results) < self.max_pages:
             batch = [queue.popleft() for _ in range(min(len(queue), self.max_pages - len(results)))]
-            for result, links in await asyncio.gather(*(self._visit(u, refresh) for u in batch)):
+            for result, links in await asyncio.gather(
+                *(self._visit(u, refresh, robots) for u in batch)
+            ):
                 results.append(result)
                 for link in links:
                     if link not in seen:

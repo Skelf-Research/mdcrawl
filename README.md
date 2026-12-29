@@ -83,6 +83,11 @@ Page responses look like this:
 | `recursive_crawl` | `max_pages` (100), `concurrent_requests` (5), `allowed_backward_links` (false), `refresh` | Breadth-first crawl of links on the same host. By default only paths under the start URL's path. |
 | `structured_task` | `prompt` (required), `json_schema`, `refresh` | Converts the page to Markdown and asks the model for JSON. Needs `OPENAI_API_KEY`. |
 
+Both crawlers follow `robots.txt` for the configured user agent. Disallowed pages
+are not fetched and appear in the results with `status: "skipped"`. If
+`robots.txt` is missing (4xx), crawling proceeds; if it cannot be read because of
+a server or network error, pages on that site are skipped.
+
 Crawl results list each page with its `url_hash`. The Markdown itself is in the
 cache, so read it with `/hash/md/{domain}/{url_hash}`.
 
