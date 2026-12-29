@@ -41,6 +41,10 @@ async def site(request):
         return web.Response(text=PAGES[request.path], content_type="text/html")
 
     async def robots(request: web.Request) -> web.Response:
+        robots_override = getattr(server, "robots_override", None)
+        if robots_override is not None:
+            status, rules = robots_override
+            return web.Response(status=status, text=rules)
         if sitemap_mode != "advertised":
             return web.Response(text="User-agent: *\n")
         return web.Response(text=f"User-agent: *\nSitemap: {base}/sitemap_index.xml\n")

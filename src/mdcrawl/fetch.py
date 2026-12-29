@@ -15,6 +15,10 @@ from .config import get_settings
 class FetchError(Exception):
     """Raised when a page cannot be fetched."""
 
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
 
 def validate_url(url: str) -> str:
     """Return the URL if it is an absolute http(s) URL, else raise ValueError."""
@@ -38,7 +42,7 @@ async def fetch_bytes(url: str) -> tuple[bytes, str]:
         async with aiohttp.ClientSession(headers=headers, timeout=timeout) as session:
             async with session.get(url) as response:
                 if response.status >= 400:
-                    raise FetchError(f"HTTP {response.status} for {url}")
+                    raise FetchError(f"HTTP {response.status} for {url}", status=response.status)
                 chunks: list[bytes] = []
                 size = 0
                 async for chunk in response.content.iter_chunked(65536):
