@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `MDCRAWL_CACHE_TTL` makes cached pages expire after a configurable number of seconds (#2).
 - `sitemap_crawl` reads gzipped sitemaps (`.xml.gz`) (#17).
 - `sitemap_crawl` uses every sitemap listed in `robots.txt`, not just the first (#16).
 - `mdcrawl convert` accepts a local HTML file or `-` for stdin (#19).
