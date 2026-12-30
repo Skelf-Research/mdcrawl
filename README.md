@@ -73,13 +73,13 @@ Page responses look like this:
 {"service": "md", "url": "https://example.com", "url_hash": "c984d06a...", "content": "..."}
 ```
 
-`url_hash` is the MD5 of the lowercased URL. It is the key used by `/hash`.
+`url_hash` is the MD5 of the URL with lowercased scheme and host (path and query keep their case, fragment is dropped). It is the key used by `/hash`.
 
 ### Background tasks
 
 | Task | Parameters | Result |
 | --- | --- | --- |
-| `sitemap_crawl` | `max_pages` (1000), `concurrent_requests` (5), `refresh` | Finds the sitemap via `robots.txt` or `/sitemap.xml` (fetched once), follows sitemap indexes, converts every page. |
+| `sitemap_crawl` | `max_pages` (1000), `concurrent_requests` (5), `refresh` | Finds every sitemap listed in `robots.txt` (or falls back to `/sitemap.xml`, fetched once), follows sitemap indexes, and converts every page. |
 | `recursive_crawl` | `max_pages` (100), `concurrent_requests` (5), `allowed_backward_links` (false), `refresh` | Breadth-first crawl of links on the same host. By default only paths under the start URL's path. |
 | `structured_task` | `prompt` (required), `json_schema`, `refresh` | Converts the page to Markdown and asks the model for JSON. Needs `OPENAI_API_KEY`. |
 
@@ -115,6 +115,7 @@ name the variable to fix.
 | `MDCRAWL_MAX_PAGE_BYTES` | `10485760` | Pages larger than this are rejected. |
 | `MDCRAWL_WORKER_CONCURRENCY` | `4` | Tasks a worker runs at once. |
 | `MDCRAWL_TASK_RESULT_TTL` | `86400` | Seconds task results are kept. |
+| `MDCRAWL_CACHE_TTL` | `0` | Seconds before a cached page is fetched again. `0` means cached pages never expire. |
 | `OPENAI_API_KEY` | empty | For `structured_task`. |
 | `OPENAI_BASE_URL` | OpenAI | Point at any OpenAI-compatible API (for example a local Ollama). |
 | `MDCRAWL_OPENAI_MODEL` | `gpt-4o-mini` | Model for `structured_task`. |
@@ -135,7 +136,8 @@ name the variable to fix.
   declared charset cannot be right.
 - `services.py` has the `raw` and `md` services. Each caches its output per
   domain in `MDCRAWL_DATA_DIR/<domain>_<service>.db` (SQLite, Brotli-compressed).
-  A cached page is returned until you pass `refresh=true`.
+  A cached page is returned until you pass `refresh=true` or, if
+  `MDCRAWL_CACHE_TTL` is set, until it reaches that age.
 - `tasks.py` holds the crawlers and the structured extraction. They run in an
   [arq](https://github.com/python-arq/arq) worker and write every page into the
   same cache.

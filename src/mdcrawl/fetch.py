@@ -42,8 +42,17 @@ def _decode_undeclared(body: bytes) -> str:
         return data.decode("utf-8", errors="replace")
 
 
-async def fetch_text(url: str) -> str:
-    """Fetch a URL and return the response body as text.
+def decode_body(body: bytes, encoding: str | None) -> str:
+    """Decode a body with the charset of its Content-Type, or None if it names none."""
+    if encoding is None:
+        return _decode_undeclared(body)
+    return body.decode(encoding, errors="replace")
+
+
+async def fetch_bytes(url: str) -> tuple[bytes, str | None]:
+    """Fetch a URL and return (body_bytes, encoding).
+
+    The encoding is None if the Content-Type header names no charset.
 
     Enforces the configured timeout and maximum size. Raises FetchError on
     network errors, non-2xx responses or oversized bodies.
@@ -64,14 +73,22 @@ async def fetch_text(url: str) -> str:
                     if size > settings.max_page_bytes:
                         raise FetchError(f"{url} is larger than {settings.max_page_bytes} bytes")
                     chunks.append(chunk)
-                body = b"".join(chunks)
-                if response.charset:
-                    return body.decode(response.get_encoding(), errors="replace")
-                return _decode_undeclared(body)
+                encoding = response.get_encoding() if response.charset else None
+                return b"".join(chunks), encoding
     except FetchError:
         raise
     except (aiohttp.ClientError, TimeoutError) as exc:
         raise FetchError(f"Could not fetch {url}: {str(exc) or type(exc).__name__}") from exc
+
+
+async def fetch_text(url: str) -> str:
+    """Fetch a URL and return the response body as text.
+
+    Enforces the configured timeout and maximum size. Raises FetchError on
+    network errors, non-2xx responses or oversized bodies.
+    """
+    body, encoding = await fetch_bytes(url)
+    return decode_body(body, encoding)
 
 
 _DROP_TAGS = ("script", "style", "noscript", "template", "svg", "iframe")

@@ -10,6 +10,7 @@ import asyncio
 import json
 import re
 import xml.etree.ElementTree as ET
+import zlib
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -40,6 +41,24 @@ async def _convert(md: MarkdownService, url: str, refresh: bool) -> dict:
 
 # --- Sitemap crawl ---------------------------------------------------------
 
+_GZIP_MAGIC = b"\x1f\x8b"
+
+
+def _decode_sitemap(raw: bytes, encoding: str | None, url: str, max_bytes: int) -> str:
+    """Decode raw sitemap bytes, decompressing gzip payloads up to max_bytes."""
+    if raw.startswith(_GZIP_MAGIC):
+        decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        try:
+            out = decomp.decompress(raw, max_bytes + 1)
+            if len(out) <= max_bytes and not decomp.unconsumed_tail:
+                out += decomp.flush(max_bytes + 1 - len(out))
+        except zlib.error as exc:
+            raise fetch.FetchError(f"Could not decompress gzipped sitemap {url}: {exc}") from exc
+        if len(out) > max_bytes or decomp.unconsumed_tail:
+            raise fetch.FetchError(f"Decompressed {url} is larger than {max_bytes} bytes")
+        return out.decode("utf-8", errors="replace")
+    return fetch.decode_body(raw, encoding)
+
 
 class SitemapCrawler:
     def __init__(self, start_url: str, max_pages: int = 1000, concurrent_requests: int = 5):
@@ -48,39 +67,53 @@ class SitemapCrawler:
         self.max_pages = max_pages
         self.semaphore = asyncio.Semaphore(concurrent_requests)
 
-    async def find_sitemap(self) -> tuple[str, str | None] | None:
-        """Return a sitemap URL and any body downloaded while discovering it."""
+    async def find_sitemaps(self) -> tuple[list[str], str | None]:
+        """Return discovered sitemap URLs and any body downloaded while discovering them."""
         try:
             robots = await fetch.fetch_text(urljoin(self.start_url, "/robots.txt"))
+            found: list[str] = []
             for line in robots.splitlines():
-                if line.lower().startswith("sitemap:"):
-                    return line.split(":", 1)[1].strip(), None
+                stripped = line.strip()
+                if stripped.lower().startswith("sitemap:"):
+                    url = stripped.split(":", 1)[1].strip()
+                    if url and url not in found:
+                        found.append(url)
+            if found:
+                return found, None
         except fetch.FetchError:
             pass
         candidate = urljoin(self.start_url, "/sitemap.xml")
         try:
             body = await fetch.fetch_text(candidate)
-            return candidate, body
+            return [candidate], body
         except fetch.FetchError:
-            return None
+            return [], None
+
+    async def find_sitemap(self) -> tuple[str, str | None] | None:
+        """Return the first discovered sitemap URL and any prefetched body."""
+        urls, body = await self.find_sitemaps()
+        return (urls[0], body) if urls else None
 
     async def collect_urls(
-        self, sitemap_url: str, prefetched_body: str | None = None
+        self, sitemap_urls: str | list[str], prefetched_body: str | None = None
     ) -> tuple[list[str], int, list[dict]]:
-        """Walk a sitemap (and nested sitemap indexes) and return page URLs."""
+        """Walk one or more sitemaps (and nested sitemap indexes) and return page URLs."""
+        initial = [sitemap_urls] if isinstance(sitemap_urls, str) else list(sitemap_urls)
+        first_url = initial[0] if initial else None
         pages: list[str] = []
         errors: list[dict] = []
         seen_sitemaps: set[str] = set()
-        pending = deque([sitemap_url])
+        pending = deque(initial)
         while pending and len(pages) < self.max_pages:
             current = pending.popleft()
             if current in seen_sitemaps:
                 continue
             seen_sitemaps.add(current)
             try:
-                body = prefetched_body if current == sitemap_url else None
+                body = prefetched_body if current == first_url else None
                 if body is None:
-                    body = await fetch.fetch_text(current)
+                    raw, encoding = await fetch.fetch_bytes(current)
+                    body = _decode_sitemap(raw, encoding, current, get_settings().max_page_bytes)
                 root = ET.fromstring(body)
             except (fetch.FetchError, ET.ParseError) as exc:
                 errors.append(
@@ -97,11 +130,10 @@ class SitemapCrawler:
         return pages, len(seen_sitemaps), errors
 
     async def crawl(self, refresh: bool = False) -> dict:
-        sitemap = await self.find_sitemap()
-        if sitemap is None:
+        sitemap_urls, prefetched_body = await self.find_sitemaps()
+        if not sitemap_urls:
             return {"status": "error", "error": "No sitemap found", "start_url": self.start_url}
-        sitemap_url, prefetched_body = sitemap
-        urls, sitemaps_processed, errors = await self.collect_urls(sitemap_url, prefetched_body)
+        urls, sitemaps_processed, errors = await self.collect_urls(sitemap_urls, prefetched_body)
         md = MarkdownService(self.domain)
 
         async def one(url: str) -> dict:
@@ -111,7 +143,8 @@ class SitemapCrawler:
         results = await asyncio.gather(*(one(u) for u in urls))
         return {
             "start_url": self.start_url,
-            "sitemap_url": sitemap_url,
+            "sitemap_url": sitemap_urls[0],
+            "sitemap_urls": sitemap_urls,
             "sitemaps_processed": sitemaps_processed,
             "pages_processed": len(results),
             "max_pages": self.max_pages,
@@ -135,16 +168,33 @@ class RecursiveCrawler:
         self.start_url = fetch.validate_url(start_url)
         parsed = urlparse(start_url)
         self.domain = parsed.netloc
-        self.base_path = parsed.path or "/"
+        self.base_path = self._scope_base_path(parsed.path or "/")
         self.max_pages = max_pages
         self.allowed_backward_links = allowed_backward_links
         self.semaphore = asyncio.Semaphore(concurrent_requests)
+
+    @staticmethod
+    def _scope_base_path(path: str) -> str:
+        if not path or path == "/":
+            return "/"
+        if path.endswith("/"):
+            return path
+        last = path.rsplit("/", 1)[-1]
+        if re.search(r"\.[A-Za-z][A-Za-z0-9]{0,7}$", last):
+            parent = path.rsplit("/", 1)[0]
+            return f"{parent}/" if parent else "/"
+        return path
 
     def is_in_scope(self, url: str) -> bool:
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or parsed.netloc != self.domain:
             return False
-        return self.allowed_backward_links or (parsed.path or "/").startswith(self.base_path)
+        if self.allowed_backward_links or self.base_path == "/":
+            return True
+        path = parsed.path or "/"
+        if self.base_path.endswith("/"):
+            return path.startswith(self.base_path)
+        return path == self.base_path or path.startswith(f"{self.base_path}/")
 
     def extract_links(self, html: str, base_url: str) -> list[str]:
         links: list[str] = []

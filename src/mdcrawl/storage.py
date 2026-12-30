@@ -1,7 +1,7 @@
 """SQLite page cache with Brotli-compressed content.
 
 Each store is one SQLite file under the data directory, named
-``<domain>_<service>.db``. Pages are keyed by the MD5 of the lowercased URL.
+``<domain>_<service>.db``. Pages are keyed by the MD5 of the URL with lowercased scheme and host.
 """
 
 from __future__ import annotations
@@ -10,14 +10,17 @@ import hashlib
 import os
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit, urlunsplit
 
 import aiosqlite
 import brotli
 
 
 def url_hash(url: str) -> str:
-    """Return the cache key for a URL: MD5 hex digest of the lowercased URL."""
-    return hashlib.md5(url.lower().encode()).hexdigest()
+    """Return the cache key for a URL: MD5 of the URL with lowercased scheme and host."""
+    p = urlsplit(url)
+    key = urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path, p.query, ""))
+    return hashlib.md5(key.encode()).hexdigest()
 
 
 def safe_store_name(name: str) -> str:
@@ -76,8 +79,11 @@ class PageStore:
     def _decompress(blob: bytes) -> str:
         return brotli.decompress(blob).decode("utf-8")
 
-    async def create_or_update_page(self, url: str, content: str) -> None:
-        """Insert a page, or update it if its content changed."""
+    async def create_or_update_page(self, url: str, content: str, touch: bool = False) -> None:
+        """Insert a page, or update it if its content changed.
+
+        With touch, a successful refetch also renews the timestamp when the content is unchanged.
+        """
         await self._init_db()
         compressed = self._compress(content)
         content_hash = hashlib.md5(compressed).hexdigest()
@@ -90,9 +96,9 @@ class PageStore:
                     content = excluded.content,
                     content_hash = excluded.content_hash,
                     updated_at = CURRENT_TIMESTAMP
-                WHERE content_hash != excluded.content_hash
+                WHERE content_hash != excluded.content_hash OR ?
                 """,
-                (url, url_hash(url), compressed, content_hash),
+                (url, url_hash(url), compressed, content_hash, int(touch)),
             )
             await conn.commit()
 
