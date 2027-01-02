@@ -1,4 +1,6 @@
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 
 from mdcrawl import fetch
 from mdcrawl.services import MarkdownService
@@ -79,6 +81,36 @@ def test_validate_url_rejects_non_http(bad):
 async def test_fetch_errors_on_404(site):
     with pytest.raises(fetch.FetchError):
         await fetch.fetch_text(f"{site.base}/nope")
+
+
+def _html(charset: str) -> str:
+    return f'<html><head><meta charset="{charset}"></head><body>Café crème</body></html>'
+
+
+@pytest.mark.parametrize(
+    ("body", "content_type"),
+    [
+        (_html("iso-8859-1").encode("latin-1"), "text/html"),
+        (_html("utf-8").encode(), "text/html"),
+        ("<body>Café crème</body>".encode(), "text/html"),
+        (_html("utf-8").encode("utf-8-sig"), "text/html"),
+        (_html("no-such-charset").encode(), "text/html"),
+        (_html("utf-16").encode(), "text/html"),
+        # The header wins over the document.
+        (_html("iso-8859-1").encode(), "text/html; charset=utf-8"),
+    ],
+    ids=["meta", "meta-utf8", "undeclared", "bom", "unknown", "utf16-in-ascii", "header"],
+)
+async def test_fetch_uses_the_declared_encoding(body, content_type):
+    async def page(request):
+        return web.Response(body=body, headers={"Content-Type": content_type})
+
+    app = web.Application()
+    app.router.add_get("/", page)
+    async with TestServer(app, host="127.0.0.1") as server:
+        text = await fetch.fetch_text(str(server.make_url("/")))
+    assert "Café crème" in text
+    assert not text.startswith("\ufeff")
 
 
 async def test_fetch_enforces_size_limit(site, monkeypatch):

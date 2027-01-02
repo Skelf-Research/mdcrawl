@@ -44,7 +44,7 @@ async def _convert(md: MarkdownService, url: str, refresh: bool) -> dict:
 _GZIP_MAGIC = b"\x1f\x8b"
 
 
-def _decode_sitemap(raw: bytes, encoding: str, url: str, max_bytes: int) -> str:
+def _decode_sitemap(raw: bytes, encoding: str | None, url: str, max_bytes: int) -> str:
     """Decode raw sitemap bytes, decompressing gzip payloads up to max_bytes."""
     if raw.startswith(_GZIP_MAGIC):
         decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
@@ -57,7 +57,7 @@ def _decode_sitemap(raw: bytes, encoding: str, url: str, max_bytes: int) -> str:
         if len(out) > max_bytes or decomp.unconsumed_tail:
             raise fetch.FetchError(f"Decompressed {url} is larger than {max_bytes} bytes")
         return out.decode("utf-8", errors="replace")
-    return raw.decode(encoding, errors="replace")
+    return fetch.decode_body(raw, encoding)
 
 
 class SitemapCrawler:

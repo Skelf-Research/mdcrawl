@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 import aiohttp
 from bs4 import BeautifulSoup
+from bs4.dammit import EncodingDetector
 from markdownify import markdownify
 
 from .config import get_settings
@@ -24,8 +25,34 @@ def validate_url(url: str) -> str:
     return url
 
 
-async def fetch_bytes(url: str) -> tuple[bytes, str]:
+def _decode_undeclared(body: bytes) -> str:
+    """Decode a body whose Content-Type names no charset.
+
+    Uses the byte order mark, <meta charset> or XML declaration, else UTF-8.
+    """
+    data, encoding = EncodingDetector.strip_byte_order_mark(body)
+    if encoding is None:
+        encoding = EncodingDetector.find_declared_encoding(data, is_html=True)
+        # A declaration readable as ASCII cannot be in UTF-16 or UTF-32.
+        if encoding is None or encoding.startswith(("utf-16", "utf-32")):
+            encoding = "utf-8"
+    try:
+        return data.decode(encoding, errors="replace")
+    except LookupError:
+        return data.decode("utf-8", errors="replace")
+
+
+def decode_body(body: bytes, encoding: str | None) -> str:
+    """Decode a body with the charset of its Content-Type, or None if it names none."""
+    if encoding is None:
+        return _decode_undeclared(body)
+    return body.decode(encoding, errors="replace")
+
+
+async def fetch_bytes(url: str) -> tuple[bytes, str | None]:
     """Fetch a URL and return (body_bytes, encoding).
+
+    The encoding is None if the Content-Type header names no charset.
 
     Enforces the configured timeout and maximum size. Raises FetchError on
     network errors, non-2xx responses or oversized bodies.
@@ -46,7 +73,7 @@ async def fetch_bytes(url: str) -> tuple[bytes, str]:
                     if size > settings.max_page_bytes:
                         raise FetchError(f"{url} is larger than {settings.max_page_bytes} bytes")
                     chunks.append(chunk)
-                encoding = response.get_encoding() if response.charset else "utf-8"
+                encoding = response.get_encoding() if response.charset else None
                 return b"".join(chunks), encoding
     except FetchError:
         raise
@@ -61,7 +88,7 @@ async def fetch_text(url: str) -> str:
     network errors, non-2xx responses or oversized bodies.
     """
     body, encoding = await fetch_bytes(url)
-    return body.decode(encoding, errors="replace")
+    return decode_body(body, encoding)
 
 
 _DROP_TAGS = ("script", "style", "noscript", "template", "svg", "iframe")
